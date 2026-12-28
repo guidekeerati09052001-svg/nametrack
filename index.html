@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ค้นหารายชื่อ</title>
+<style>
+body{font:16px/1.6 sans-serif;max-width:700px;margin:auto;padding:16px}
+input,button{font:inherit;padding:10px;margin:4px 0;max-width:100%}
+#q{width:100%;box-sizing:border-box}
+li{padding:8px 0;border-bottom:1px solid #ccc}
+</style>
+</head>
+<body>
+<h2>ค้นหารายชื่อ</h2>
+<input type="file" id="file">
+<button id="clear">ลบรายชื่อ</button>
+<input id="q" type="search" placeholder="พิมพ์ชื่อ นามสกุล หรือเลขที่">
+<p id="info"></p>
+<ul id="list"></ul>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const norm = s => String(s)
+  .replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0xe50)
+  .toLowerCase();
+let rows = [];
+try { rows = JSON.parse(localStorage.getItem('names') || '[]'); } catch {}
+
+function show() {
+  const words = norm($('q').value).split(' ').filter(Boolean);
+  const hits = rows.filter(r => words.every(w => norm(r).includes(w)));
+  $('info').textContent = 'พบ ' + hits.length + ' รายการ (แสดงสูงสุด 200)';
+  $('list').replaceChildren(...hits.slice(0, 200).map(r => {
+    const li = document.createElement('li');
+    li.textContent = r;
+    return li;
+  }));
+}
+
+$('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    let wb;
+    if (/\.csv$/i.test(file.name)) {
+      let text;
+      try { text = new TextDecoder('utf-8', {fatal: true}).decode(buf); }
+      catch { text = new TextDecoder('windows-874').decode(buf); }
+      wb = XLSX.read(text, {type: 'string', raw: true});
+    } else {
+      wb = XLSX.read(buf);
+    }
+    rows = wb.SheetNames.flatMap(n =>
+      XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: false})
+    ).map(r => r.join(' ').trim()).filter(Boolean);
+  } catch {
+    alert('อ่านไฟล์ไม่ได้');
+    return;
+  }
+  show();
+  try { localStorage.setItem('names', JSON.stringify(rows)); }
+  catch { alert('ไฟล์ใหญ่เกินกว่าจะจำไว้ ครั้งหน้าต้องเลือกใหม่'); }
+};
+
+$('q').oninput = show;
+$('clear').onclick = () => {
+  if (!confirm('ลบรายชื่อทั้งหมด?')) return;
+  rows = [];
+  localStorage.removeItem('names');
+  show();
+};
+show();
+</script>
+</body>
+</html>
